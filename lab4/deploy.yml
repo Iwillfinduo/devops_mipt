@@ -49,9 +49,23 @@
       register: manifest_apply
       changed_when: "'created' in manifest_apply.stdout or 'configured' in manifest_apply.stdout"
 
+    - name: Roll out a new Pod when the local app image changes
+      ansible.builtin.command:
+        argv: "{{ kubectl_command + ['-n', 'lab4', 'patch', 'deployment/app', '--type=merge', '--patch', image_annotation | to_json] }}"
+      vars:
+        image_annotation:
+          spec:
+            template:
+              metadata:
+                annotations:
+                  lab4.devops-mipt/image-id: "{{ app_image_id }}"
+      when: app_image_id is defined
+      register: app_patch
+      changed_when: "'(no change)' not in app_patch.stdout"
+
     - name: Wait for the deployments
       ansible.builtin.command:
-        argv: "{{ kubectl_command + ['-n', 'lab4', 'rollout', 'status', 'deployment/' + item, '--timeout=180s'] }}"
+        argv: "{{ kubectl_command + ['-n', 'lab4', 'rollout', 'status', 'deployment/' + item, '--timeout=300s'] }}"
       loop:
         - postgres
         - app

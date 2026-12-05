@@ -7,7 +7,15 @@ Nginx проксирует запросы к Spring Boot из [Lab 2](../lab2/RE
 Нужны Docker, kind, kubectl, Ansible и доступ к Docker Hub и Maven Central. Команды выполняются из корня репозитория.
 
 ```bash
-kind create cluster --name devops-lab4
+./lab4/start.sh
+```
+
+Скрипт создаёт кластер `devops-lab4` или использует уже запущенный, собирает и загружает образ, запускает плейбук и проверяет `/health` из Pod Nginx. При первом запуске кластер скачивает образы Nginx и PostgreSQL. Пароль вводится по запросу или передаётся через `LAB4_POSTGRES_PASSWORD`. Для отдельного кластера запустите `LAB4_CLUSTER_NAME=devops-lab4-test ./lab4/start.sh`.
+
+### Запуск по шагам
+
+```bash
+kind create cluster --name devops-lab4 --image kindest/node:v1.32.2
 docker build --provenance=false -t devops-mipt/health-service:lab4 lab2
 kind load docker-image --name devops-lab4 devops-mipt/health-service:lab4
 read -rsp 'PostgreSQL password: ' LAB4_POSTGRES_PASSWORD
