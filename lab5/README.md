@@ -29,7 +29,15 @@
 
 Запустите `lab5-build`. Отчёт Allure публикуется на странице сборки. SonarQube проверяет код и получает отчёт покрытия JaCoCo. В Nexus появляются `<release-id>/health-service.jar` и `<release-id>/health-service.jar.sha256`. Job `lab5-deploy` запускается автоматически после публикации и проверки Quality Gate.
 
-Локально с JDK 21 из корня репозитория:
+Для локальной проверки нужны Docker и Ansible. Из корня репозитория выполните:
+
+```bash
+./lab5/test.sh
+```
+
+Скрипт запускает Maven с Java 21 в Docker, проверяет синтаксис Ansible-плейбука и выводит пути к JAR, результатам Allure и отчёту JaCoCo. Maven хранит скачанные зависимости в `${XDG_CACHE_HOME:-$HOME/.cache}/devops-mipt/lab5-maven`. Полный прогон с SonarQube, Nexus и деплоем запускается в Jenkins.
+
+При установленном JDK 21 можно выполнить проверки вручную:
 
 ```bash
 (cd lab2 && mvn --batch-mode verify)
