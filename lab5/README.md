@@ -20,7 +20,7 @@
 | `nexus_read` | Username with password | Чтение из raw-репозитория |
 | `lab5_deploy_ssh` | SSH Username with private key | SSH-доступ к хосту и sudo без пароля |
 | `lab5_known_hosts` | Secret file | Проверенные публичные SSH-ключи хостов |
-| `lab5_inventory` | Secret file | Инвентарь с группой `health_service` |
+| `lab5_inventory` | Secret file | Инвентарь с хотя бы одним хостом в группе `health_service` |
 | `lab5_app_env` | Secret file | Datasource для systemd в формате `KEY=VALUE` |
 
 Примеры инвентаря и окружения находятся в `ansible/`. Целевой хост — Ubuntu 24.04 с systemd и доступом к PostgreSQL. Подготовьте БД и пользователя заранее. JAR и конфигурация устанавливаются в `/opt/health-service`, приложение запускается от отдельного пользователя. Если `/health` не отвечает HTTP `200` и `UP`, job завершается ошибкой.
@@ -35,7 +35,7 @@
 ./lab5/test.sh
 ```
 
-Скрипт запускает Maven с Java 21 в Docker, проверяет синтаксис Ansible-плейбука и выводит пути к JAR, результатам Allure и отчёту JaCoCo. Maven хранит скачанные зависимости в `${XDG_CACHE_HOME:-$HOME/.cache}/devops-mipt/lab5-maven`. Полный прогон с SonarQube, Nexus и деплоем запускается в Jenkins.
+Скрипт запускает Maven с Java 21 в Docker, проверяет синтаксис Ansible-плейбука и убеждается, что деплой без целевых хостов завершается ошибкой. После проверки он выводит пути к JAR, результатам Allure и отчёту JaCoCo. Maven хранит скачанные зависимости в `${XDG_CACHE_HOME:-$HOME/.cache}/devops-mipt/lab5-maven`. Полный прогон с SonarQube, Nexus и деплоем запускается в Jenkins.
 
 При установленном JDK 21 можно выполнить проверки вручную:
 

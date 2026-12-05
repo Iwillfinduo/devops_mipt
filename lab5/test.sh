@@ -21,8 +21,15 @@ docker run --rm --user "$(id -u):$(id -g)" \
     mvn --batch-mode --no-transfer-progress \
     -Dmaven.repo.local=/maven-cache clean verify
 
+playbook=$repository_dir/lab5/ansible/deploy.yml
 ansible-playbook -i "$repository_dir/lab5/ansible/inventory.example.ini" \
-    --syntax-check "$repository_dir/lab5/ansible/deploy.yml"
+    --syntax-check "$playbook"
+
+if inventory_check=$(ansible-playbook -i 'localhost,' "$playbook" 2>&1) ||
+    ! printf '%s\n' "$inventory_check" | grep -Fq 'Inventory must define at least one host in the health_service group.'; then
+    printf 'Проверка инвентаря без целевых хостов не прошла.\n%s\n' "$inventory_check" >&2
+    exit 1
+fi
 
 set -- "$target_dir"/allure-results/*-result.json
 for artifact in "$target_dir/health-service-1.0.0.jar" "$target_dir/site/jacoco/jacoco.xml" "$1"; do

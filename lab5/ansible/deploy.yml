@@ -1,4 +1,16 @@
 ---
+- name: Validate the deployment inventory
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Require at least one deployment host
+      ansible.builtin.assert:
+        that:
+          - groups.get('health_service', []) | length > 0
+        fail_msg: Inventory must define at least one host in the health_service group.
+
 - name: Deploy the Spring Boot health service
   hosts: health_service
   become: true
