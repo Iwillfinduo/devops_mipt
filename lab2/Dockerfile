@@ -15,10 +15,10 @@ ENV APP_PORT=8080 \
 
 WORKDIR /app
 
-RUN addgroup -S app && adduser -S app -G app
+RUN addgroup -S -g 10001 app && adduser -S -u 10001 -G app app
 COPY --from=builder --chown=app:app /build/target/health-service-1.0.0.jar /app/app.jar
 
-USER app
+USER 10001:10001
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=15s --retries=3 \

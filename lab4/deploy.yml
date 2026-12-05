@@ -1,0 +1,59 @@
+---
+- name: Deploy Lab 4 to Kubernetes
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    kube_context: kind-devops-lab4
+    postgres_password: "{{ lookup('ansible.builtin.env', 'LAB4_POSTGRES_PASSWORD') }}"
+    kubectl_command:
+      - kubectl
+      - --context
+      - "{{ kube_context }}"
+  tasks:
+    - name: Require the PostgreSQL password
+      ansible.builtin.assert:
+        that: postgres_password | length > 0
+        fail_msg: Set LAB4_POSTGRES_PASSWORD before running the playbook.
+      no_log: true
+
+    - name: Create the lab namespace
+      ansible.builtin.command:
+        argv: "{{ kubectl_command + ['apply', '-f', playbook_dir + '/k8s/namespace.yml'] }}"
+      register: namespace_apply
+      changed_when: "'unchanged' not in namespace_apply.stdout"
+
+    - name: Apply the PostgreSQL credentials with server-side apply
+      ansible.builtin.command:
+        argv: "{{ kubectl_command + ['apply', '--server-side', '-f', '-'] }}"
+        stdin: "{{ postgres_secret | to_json }}"
+      vars:
+        postgres_secret:
+          apiVersion: v1
+          kind: Secret
+          metadata:
+            name: postgres-credentials
+            namespace: lab4
+            labels:
+              app: postgres
+          type: Opaque
+          data:
+            POSTGRES_DB: "{{ 'healthdb' | b64encode }}"
+            POSTGRES_USER: "{{ 'healthapp' | b64encode }}"
+            POSTGRES_PASSWORD: "{{ postgres_password | b64encode }}"
+      no_log: true
+
+    - name: Apply Kubernetes manifests
+      ansible.builtin.command:
+        argv: "{{ kubectl_command + ['apply', '-k', playbook_dir + '/k8s'] }}"
+      register: manifest_apply
+      changed_when: "'created' in manifest_apply.stdout or 'configured' in manifest_apply.stdout"
+
+    - name: Wait for the deployments
+      ansible.builtin.command:
+        argv: "{{ kubectl_command + ['-n', 'lab4', 'rollout', 'status', 'deployment/' + item, '--timeout=180s'] }}"
+      loop:
+        - postgres
+        - app
+        - nginx
+      changed_when: false
