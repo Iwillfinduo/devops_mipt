@@ -2,7 +2,8 @@
 
 ## Состав решения
 
-Проект содержит минимальное Spring Boot-приложение с endpoint `GET /health`.
+Проект содержит Spring Boot-приложение с endpoint `GET /health`, который
+выполняет `SELECT 1` в PostgreSQL через Spring JDBC.
 Исходники находятся в `src/main/java/ru/mipt/healthservice`.
 
 `Dockerfile` реализует multi-stage-сборку:
@@ -61,7 +62,20 @@ docker compose ps
 curl -i http://localhost/health
 ```
 
-Ожидаемый результат — HTTP `200` и JSON-ответ со статусом `UP`.
+При доступной базе ожидается HTTP `200` и JSON со статусом `UP`. Чтобы
+проверить сбой после запуска стека, временно остановите PostgreSQL, повторите
+запрос и запустите базу снова.
+
+```bash
+docker compose stop db
+curl -i http://localhost/health
+docker compose start db
+```
+
+При остановленной базе ожидается HTTP `503` со статусом `DOWN`. После запуска
+PostgreSQL повторяйте запрос, пока пул соединений не восстановит подключение
+и ответ снова не станет HTTP `200` со статусом `UP`.
+Тесты контроллера для обоих исходов запускаются командой `mvn test`.
 
 Для остановки контейнеров без удаления данных PostgreSQL используется:
 
