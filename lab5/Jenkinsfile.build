@@ -1,0 +1,107 @@
+pipeline {
+    agent none
+
+    options {
+        skipDefaultCheckout()
+        disableConcurrentBuilds()
+    }
+
+    environment {
+        NEXUS_URL = 'http://nexus:8081'
+        NEXUS_REPOSITORY = 'health-service-releases'
+        NEXUS_CREDENTIALS_ID = 'nexus_cred'
+        DEPLOY_JOB = 'lab5-deploy'
+    }
+
+    stages {
+        stage('Build and publish') {
+            agent any
+
+            tools {
+                jdk 'jdk21'
+                maven 'maven3'
+            }
+
+            stages {
+                stage('Checkout and environment') {
+                    steps {
+                        deleteDir()
+                        checkout scm
+                        script {
+                            env.APP_COMMIT = sh(script: 'git rev-parse HEAD', returnStdout: true).trim()
+                            env.RELEASE_ID = "${env.BUILD_NUMBER}-${env.APP_COMMIT.take(12)}"
+                        }
+                        sh '''
+                            java -version
+                            mvn -version
+                            pwd
+                        '''
+                    }
+                }
+
+                stage('Build and unit tests') {
+                    steps {
+                        dir('lab2') {
+                            sh 'mvn --batch-mode --no-transfer-progress clean verify'
+                        }
+                    }
+                    post {
+                        always {
+                            junit testResults: 'lab2/target/surefire-reports/TEST-*.xml'
+                            allure results: [[path: 'lab2/target/allure-results']], reportBuildPolicy: 'ALWAYS'
+                        }
+                    }
+                }
+
+                stage('SonarQube analysis') {
+                    steps {
+                        withSonarQubeEnv('SonarQube') {
+                            dir('lab2') {
+                                sh '''
+                                    mvn --batch-mode --no-transfer-progress \
+                                      org.sonarsource.scanner.maven:sonar-maven-plugin:4.0.0.4121:sonar \
+                                      -Dsonar.projectKey=devops-mipt-health-service
+                                '''
+                            }
+                        }
+                        timeout(time: 10, unit: 'MINUTES') {
+                            waitForQualityGate abortPipeline: true
+                        }
+                    }
+                }
+
+                stage('Publish to Nexus') {
+                    steps {
+                        sh '''
+                            mkdir -p release
+                            cp lab2/target/health-service-1.0.0.jar release/health-service.jar
+                            cd release
+                            sha256sum health-service.jar > health-service.jar.sha256
+                        '''
+                        withCredentials([usernamePassword(credentialsId: env.NEXUS_CREDENTIALS_ID,
+                                usernameVariable: 'NEXUS_USER', passwordVariable: 'NEXUS_PASSWORD')]) {
+                            sh '''
+                                set +x
+                                release_url="${NEXUS_URL%/}/repository/${NEXUS_REPOSITORY}/${RELEASE_ID}"
+                                for file in health-service.jar health-service.jar.sha256; do
+                                    curl --fail --silent --show-error --max-time 90 \
+                                      --user "$NEXUS_USER:$NEXUS_PASSWORD" \
+                                      --upload-file "release/$file" "$release_url/$file"
+                                done
+                            '''
+                        }
+                    }
+                }
+            }
+        }
+
+        stage('Run deploy job') {
+            steps {
+                build job: env.DEPLOY_JOB, wait: true, propagate: true, parameters: [
+                    string(name: 'RELEASE_ID', value: env.RELEASE_ID),
+                    string(name: 'APP_COMMIT', value: env.APP_COMMIT)
+                ]
+            }
+        }
+    }
+}

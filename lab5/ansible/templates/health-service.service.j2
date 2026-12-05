@@ -1,0 +1,18 @@
+[Unit]
+Description=MIPT Spring Boot health service
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=health-service
+WorkingDirectory={{ app_directory }}
+EnvironmentFile={{ app_directory }}/application.env
+ExecStart=/usr/bin/java -Dserver.port={{ app_port }} -jar {{ app_directory }}/health-service.jar
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
