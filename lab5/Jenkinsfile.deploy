@@ -1,0 +1,80 @@
+pipeline {
+    agent any
+
+    options {
+        skipDefaultCheckout()
+        disableConcurrentBuilds()
+    }
+
+    parameters {
+        string(name: 'RELEASE_ID', defaultValue: '', description: 'Build number and short Git SHA')
+        string(name: 'APP_COMMIT', defaultValue: '', description: 'Full SHA of the build and playbook')
+    }
+
+    environment {
+        NEXUS_URL = 'http://nexus:8081'
+        NEXUS_REPOSITORY = 'health-service-releases'
+        NEXUS_CREDENTIALS_ID = 'nexus_read'
+    }
+
+    stages {
+        stage('Checkout deployment revision') {
+            steps {
+                script {
+                    if (!(params.APP_COMMIT ==~ /[0-9a-f]{40}/) ||
+                            !(params.RELEASE_ID ==~ /[0-9]+-[0-9a-f]{12}/) ||
+                            !params.RELEASE_ID.endsWith("-${params.APP_COMMIT.take(12)}")) {
+                        error 'RELEASE_ID and APP_COMMIT must identify the same build.'
+                    }
+                }
+                deleteDir()
+                checkout scm
+                sh 'git checkout --detach "$APP_COMMIT"'
+            }
+        }
+
+        stage('Download from Nexus') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: env.NEXUS_CREDENTIALS_ID,
+                        usernameVariable: 'NEXUS_USER', passwordVariable: 'NEXUS_PASSWORD')]) {
+                    sh '''
+                        set +x
+                        mkdir -p release
+                        cd release
+                        release_url="${NEXUS_URL%/}/repository/${NEXUS_REPOSITORY}/${RELEASE_ID}"
+                        for file in health-service.jar health-service.jar.sha256; do
+                            curl --fail --silent --show-error --retry 2 --max-time 90 \
+                              --user "$NEXUS_USER:$NEXUS_PASSWORD" \
+                              --output "$file" "$release_url/$file"
+                        done
+                        grep -Eq '^[0-9a-f]{64}  health-service[.]jar$' health-service.jar.sha256
+                        test "$(wc -l < health-service.jar.sha256)" -eq 1
+                        sha256sum --check --strict health-service.jar.sha256
+                    '''
+                }
+            }
+        }
+
+        stage('Run Ansible') {
+            steps {
+                withCredentials([
+                    sshUserPrivateKey(credentialsId: 'lab5_deploy_ssh', keyFileVariable: 'DEPLOY_KEY',
+                        usernameVariable: 'DEPLOY_USER'),
+                    file(credentialsId: 'lab5_known_hosts', variable: 'DEPLOY_KNOWN_HOSTS'),
+                    file(credentialsId: 'lab5_inventory', variable: 'DEPLOY_INVENTORY'),
+                    file(credentialsId: 'lab5_app_env', variable: 'DEPLOY_APP_ENV')
+                ]) {
+                    sh '''
+                        set +x
+                        LAB5_ARTIFACT_PATH="$WORKSPACE/release/health-service.jar" \
+                          LAB5_APP_ENV_PATH="$DEPLOY_APP_ENV" ANSIBLE_HOST_KEY_CHECKING=True \
+                          ansible-playbook -i "$DEPLOY_INVENTORY" -u "$DEPLOY_USER" \
+                          --private-key "$DEPLOY_KEY" \
+                          --ssh-common-args="-o 'UserKnownHostsFile=$DEPLOY_KNOWN_HOSTS' -o StrictHostKeyChecking=yes" \
+                          lab5/ansible/deploy.yml
+                    '''
+                }
+            }
+        }
+    }
+}

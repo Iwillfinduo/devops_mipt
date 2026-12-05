@@ -1,0 +1,84 @@
+---
+- name: Deploy the Spring Boot health service
+  hosts: health_service
+  become: true
+  serial: 1
+  any_errors_fatal: true
+  vars:
+    app_directory: /opt/health-service
+    app_port: 8080
+    artifact_path: "{{ lookup('ansible.builtin.env', 'LAB5_ARTIFACT_PATH') }}"
+    app_env_path: "{{ lookup('ansible.builtin.env', 'LAB5_APP_ENV_PATH') }}"
+  tasks:
+    - name: Require local paths to the release and its environment file
+      ansible.builtin.assert:
+        that:
+          - artifact_path | length > 0
+          - app_env_path | length > 0
+
+    - name: Install Java 21
+      ansible.builtin.apt:
+        name: openjdk-21-jre-headless
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Create the service account
+      ansible.builtin.user:
+        name: health-service
+        system: true
+        create_home: false
+        shell: /usr/sbin/nologin
+
+    - name: Create the application directory
+      ansible.builtin.file:
+        path: "{{ app_directory }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Install the verified JAR
+      ansible.builtin.copy:
+        src: "{{ artifact_path }}"
+        dest: "{{ app_directory }}/health-service.jar"
+        owner: root
+        group: root
+        mode: '0644'
+
+    - name: Install the datasource environment
+      ansible.builtin.copy:
+        src: "{{ app_env_path }}"
+        dest: "{{ app_directory }}/application.env"
+        owner: root
+        group: root
+        mode: '0600'
+      no_log: true
+      diff: false
+
+    - name: Install the systemd unit
+      ansible.builtin.template:
+        src: health-service.service.j2
+        dest: /etc/systemd/system/health-service.service
+        owner: root
+        group: root
+        mode: '0644'
+
+    - name: Enable and restart the service with the supplied release
+      ansible.builtin.systemd_service:
+        name: health-service.service
+        daemon_reload: true
+        enabled: true
+        state: restarted
+
+    - name: Wait for an HTTP 200 backed by PostgreSQL
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ app_port }}/health"
+        status_code: 200
+        return_content: true
+        use_proxy: false
+        timeout: 5
+      register: health_check
+      until: health_check.status | default(0) == 200 and (health_check.json | default({})).status | default('') == 'UP'
+      retries: 20
+      delay: 3
